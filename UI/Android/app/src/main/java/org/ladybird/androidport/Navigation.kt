@@ -10,7 +10,7 @@ internal fun isHttps(url: String): Boolean {
         uri.rawUserInfo == null && uri.port in -1..65535 && uri.port != 0
 }
 
-internal fun destination(input: String): String? {
+internal fun destination(input: String, provider: String = "DuckDuckGo"): String? {
     val value = input.trim()
     if (value.isEmpty()) return null
     val explicit = value.startsWith("https://", true) || value.startsWith("http://", true)
@@ -22,5 +22,10 @@ internal fun destination(input: String): String? {
         return url.takeIf(::isHttps)
     }
     if (Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(value)) return null
-    return "https://duckduckgo.com/?q=" + URLEncoder.encode(value, "UTF-8")
+    val engine = when (provider) {
+        "Google" -> "https://www.google.com/search?q="
+        "Яндекс" -> "https://yandex.ru/search/?text="
+        else -> "https://duckduckgo.com/?q="
+    }
+    return engine + URLEncoder.encode(value, "UTF-8")
 }

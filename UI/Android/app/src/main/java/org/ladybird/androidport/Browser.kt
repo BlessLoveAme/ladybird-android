@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import org.json.JSONArray
 
 internal class Browser(private val activity: Activity, saved: Bundle?) {
+    val options = Options(activity)
     val tabs = mutableStateListOf<Tab>()
     var selected by mutableIntStateOf(0)
     val tab get() = tabs[selected]
@@ -16,6 +17,7 @@ internal class Browser(private val activity: Activity, saved: Bundle?) {
     val stars = mutableStateListOf<String>()
 
     init {
+        PrivateSession.startup()
         val array = runCatching { JSONArray(prefs.getString("stars", "[]")) }.getOrDefault(JSONArray())
         for (i in 0 until array.length()) array.optString(i).takeIf(::isHttps)?.let(stars::add)
         saved?.getStringArrayList("tabs")?.take(12)?.forEach { tabs.add(Tab(activity, it)) }
@@ -23,9 +25,11 @@ internal class Browser(private val activity: Activity, saved: Bundle?) {
         selected = (saved?.getInt("selected") ?: 0).coerceIn(tabs.indices)
     }
 
-    fun add(url: String = "") {
+    fun add(url: String = "", privateTab: Boolean = tab.isPrivate) {
         if (tabs.size >= 12) return
-        tabs.add(Tab(activity, url))
+        if (privateTab && !PrivateSession.supported) return
+        val group = if (privateTab) tabs.firstOrNull { it.isPrivate }?.profile ?: PrivateSession.newName() else null
+        tabs.add(Tab(activity, url, group))
         selected = tabs.lastIndex
     }
 
@@ -35,22 +39,35 @@ internal class Browser(private val activity: Activity, saved: Bundle?) {
         if (tabs.isEmpty()) tabs.add(Tab(activity))
         selected = if (selected > index) selected - 1 else selected.coerceAtMost(tabs.lastIndex)
         old.release()
+        if (old.profile != null && tabs.none { it.isPrivate }) PrivateSession.clear(old.profile)
+    }
+
+    fun endPrivateSession() {
+        val group = tabs.firstOrNull { it.isPrivate }?.profile ?: return
+        val active = tab
+        tabs.filter { it.isPrivate }.forEach { it.release() }
+        tabs.removeAll { it.isPrivate }
+        if (tabs.isEmpty()) tabs.add(Tab(activity))
+        selected = tabs.indexOf(active).coerceAtLeast(0)
+        PrivateSession.clear(group)
     }
 
     fun toggle(url: String) {
-        if (!isHttps(url)) return
+        if (tab.isPrivate || !isHttps(url)) return
         if (!stars.remove(url)) stars.add(0, url)
         prefs.edit().putString("stars", JSONArray(stars.toList()).toString()).apply()
     }
 
     fun save(out: Bundle) {
         // Keep the activity state small. Resizing within this activity retains the live views.
-        out.putStringArrayList("tabs", ArrayList(tabs.map { it.url.takeIf { s -> s.length <= 4096 } ?: "" }))
-        out.putInt("selected", selected)
+        val regular = tabs.filterNot { it.isPrivate }
+        out.putStringArrayList("tabs", ArrayList(regular.map { it.url.takeIf { s -> s.length <= 4096 } ?: "" }))
+        out.putInt("selected", regular.indexOf(tab).coerceAtLeast(0))
     }
 }
 
-internal class Tab(private val activity: Activity, initial: String = "") {
+internal class Tab(private val activity: Activity, initial: String = "", val profile: String? = null) {
+    val isPrivate get() = profile != null
     var url by mutableStateOf(initial.takeIf(::isHttps) ?: "")
     var title by mutableStateOf("")
     var progress by mutableIntStateOf(100)
@@ -96,9 +113,16 @@ internal class Tab(private val activity: Activity, initial: String = "") {
     fun renderer(): WebView {
         view?.let { return it }
         val web = WebView(activity)
+        if (profile != null) {
+            PrivateSession.attach(web, profile)
+            web.isSaveEnabled = false
+            web.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            web.importantForContentCapture = android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+        }
         view = web
         web.settings.apply {
-            javaScriptEnabled = true
+            if (isPrivate) cacheMode = WebSettings.LOAD_NO_CACHE
+            javaScriptEnabled = activity.getSharedPreferences("mira", Activity.MODE_PRIVATE).getBoolean("scripts", true)
             domStorageEnabled = true
             allowFileAccess = false
             allowContentAccess = false
@@ -145,7 +169,7 @@ internal class Tab(private val activity: Activity, initial: String = "") {
                 if (v === view) progress = value
             }
         }
-        web.loadUrl(url)
+        if (url.isNotEmpty()) web.loadUrl(url)
         return web
     }
 }

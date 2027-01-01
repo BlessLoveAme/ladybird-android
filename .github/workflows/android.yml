@@ -45,7 +45,7 @@ jobs:
       - name: Unit tests and APK
         if: ${{ !inputs.signed }}
         working-directory: UI/Android
-        run: ./gradlew --no-daemon --max-workers=3 testDebugUnitTest assembleDebug assembleRelease
+        run: ./gradlew --no-daemon --max-workers=3 testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: ${{ !inputs.signed }}
         with:

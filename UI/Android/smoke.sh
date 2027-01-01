@@ -40,3 +40,8 @@ sleep 3
 capture folded
 grep -q 'Example Domain' screenshots/folded.xml
 test "$pid" = "$(adb shell pidof "$pkg")"
+if [[ -z "${APK:-}" ]]; then
+    adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    adb shell am instrument -w "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee instrument.log
+    grep -Fq 'OK (1 test)' instrument.log
+fi

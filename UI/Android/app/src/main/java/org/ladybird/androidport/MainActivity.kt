@@ -2,6 +2,9 @@ package org.ladybird.androidport
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -61,7 +64,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val fold by folds.collectAsStateWithLifecycle(null)
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(
+            val options = browser.options
+            val dark = options.night()
+            val base = if (dark) darkColorScheme(
                 primary = Color(0xFF8CDAC3), surface = Color(0xFF0D2026),
                 surfaceVariant = Color(0xFF1B353A), onSurface = Color(0xFFE4F6EF),
                 onSurfaceVariant = Color(0xFFB2CFCB), onPrimary = Color(0xFF103731)
@@ -70,6 +75,25 @@ class MainActivity : ComponentActivity() {
                 surfaceVariant = Color(0xFFDFECE7), onSurface = Color(0xFF163C3E),
                 onSurfaceVariant = Color(0xFF476365)
             )
+            val raw = if (options.hue.length == 6) Color(android.graphics.Color.parseColor("#" + options.hue)) else base.primary
+            val accent = when {
+                dark && raw.luminance() < .36f -> lerp(raw, Color.White, .58f)
+                !dark && raw.luminance() > .27f -> lerp(raw, Color.Black, .52f)
+                else -> raw
+            }
+            val colors = base.copy(primary = accent,
+                onPrimary = if (accent.luminance() > .25f) Color.Black else Color.White,
+                surface = lerp(if (dark) Color(0xFF101419) else Color.White, raw, if (dark) .09f else .045f),
+                surfaceVariant = lerp(if (dark) Color(0xFF20252B) else Color.White, raw, .15f))
+            val secure = browser.tab.isPrivate
+            SideEffect {
+                val flag = WindowManager.LayoutParams.FLAG_SECURE
+                if (secure) window.addFlags(flag) else window.clearFlags(flag)
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
             MaterialTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize()) { BrowserScreen(browser, fold) }
             }
@@ -92,6 +116,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        browser.endPrivateSession()
         browser.tabs.forEach { it.release() }
         super.onDestroy()
     }
@@ -102,6 +127,7 @@ private fun Modifier.pane(p: Pane) = absoluteOffset(p.x.dp, p.y.dp).size(p.width
 @Composable
 internal fun BrowserScreen(browser: Browser, fold: FoldingFeature?) {
     val tab = browser.tab
+    var settings by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current.density
@@ -116,19 +142,20 @@ internal fun BrowserScreen(browser: Browser, fold: FoldingFeature?) {
         }
         val plan = layout(maxWidth.value, maxHeight.value, split)
         val modal = expanded && plan.library == null
-        BackHandler(modal || tab.url.isNotBlank() || browser.tabs.size > 1) {
+        BackHandler(settings || modal || tab.url.isNotBlank() || browser.tabs.size > 1) {
             focus.clearFocus()
             when {
+                settings -> settings = false
                 modal -> expanded = false
                 tab.url.isNotBlank() -> tab.previous()
                 else -> browser.close(browser.selected)
             }
         }
-        Column(Modifier.pane(plan.content)) {
-            Address(tab)
+        if (!settings && !modal) Column(Modifier.pane(plan.content)) {
+            Address(tab, browser.options) { focus.clearFocus(); settings = true }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
-                    tab.url.isEmpty() -> Home()
+                    tab.url.isEmpty() -> Home(browser.options, tab.isPrivate)
                     tab.failed -> Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Не удалось открыть страницу")
@@ -162,11 +189,15 @@ internal fun BrowserScreen(browser: Browser, fold: FoldingFeature?) {
                 expanded = true
             }
         }
-        val side = plan.library ?: if (modal) plan.content else null
+        if (settings) {
+            Box(Modifier.pane(plan.content)) { Settings(browser) { settings = false } }
+        }
+        val side = plan.library ?: if (modal && !settings) plan.content else null
         if (side != null) {
             Column(Modifier.pane(side).background(MaterialTheme.colorScheme.surface)) {
                 if (plan.tabletop) Controls(browser, false) {}
                 Library(browser, modal) {
+                    settings = false
                     focus.clearFocus()
                     expanded = false
                 }
@@ -181,13 +212,13 @@ private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, ru
 }
 
 @Composable
-private fun Address(tab: Tab) {
+private fun Address(tab: Tab, options: Options, settings: () -> Unit) {
     val focus = LocalFocusManager.current
     var editing by remember(tab) { mutableStateOf(false) }
     var value by remember(tab) { mutableStateOf("") }
     var invalid by remember(tab) { mutableStateOf(false) }
     fun submit() {
-        val target = destination(value)
+        val target = destination(value, options.search)
         invalid = target == null
         if (target != null) {
             focus.clearFocus()
@@ -197,7 +228,9 @@ private fun Address(tab: Tab) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
         .clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.Search, null, Modifier.padding(start = 14.dp).size(19.dp))
+        if (tab.isPrivate) Icon(Icons.Default.Lock, "Инкогнито", Modifier.padding(start = 14.dp).size(20.dp),
+            tint = MaterialTheme.colorScheme.primary)
+        else Icon(Icons.Default.Search, null, Modifier.padding(start = 14.dp).size(19.dp))
         BasicTextField(
             value = if (editing) value else tab.url,
             onValueChange = { value = it; invalid = false },
@@ -228,6 +261,7 @@ private fun Address(tab: Tab) {
         else Action(Icons.Default.Refresh, "Обновить", tab.url.isNotBlank()) {
             if (tab.failed) tab.navigate(tab.url) else tab.view?.reload()
         }
+        if (!editing) Action(Icons.Default.Settings, "Настройки") { settings() }
     }
     if (invalid) Text("Введите HTTPS-адрес или поисковый запрос", color = MaterialTheme.colorScheme.error)
 }
@@ -240,7 +274,8 @@ private fun Controls(browser: Browser, compact: Boolean, open: () -> Unit) {
         Action(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tab.url.isNotBlank()) { tab.previous() }
         Action(Icons.AutoMirrored.Filled.ArrowForward, "Вперёд", tab.forward) { tab.view?.goForward() }
         Action(Icons.Default.Home, "Домой") { tab.home() }
-        IconButton(onClick = { browser.toggle(tab.url) }, enabled = tab.url.isNotBlank()) {
+        if (tab.isPrivate) Action(Icons.Default.Close, "Закрыть инкогнито") { browser.close(browser.selected) }
+        else IconButton(onClick = { browser.toggle(tab.url) }, enabled = tab.url.isNotBlank()) {
             val saved = tab.url in browser.stars
             Icon(Icons.Default.Star, if (saved) "Удалить из закладок" else "В закладки",
                 tint = if (saved) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = .45f))
@@ -273,13 +308,20 @@ private fun Library(browser: Browser, modal: Boolean, dismiss: () -> Unit) {
             }
         } else {
             itemsIndexed(browser.tabs) { i, item ->
-                Entry(item.title.ifBlank { item.url.ifBlank { "Новая вкладка" } }, i == browser.selected,
+                Entry(if (item.isPrivate) "Инкогнито" else item.title.ifBlank { item.url.ifBlank { "Новая вкладка" } }, i == browser.selected,
                     { browser.selected = i; dismiss() }) { browser.close(i) }
             }
             item {
-                TextButton(onClick = { browser.add(); dismiss() }, enabled = browser.tabs.size < 12) {
+                TextButton(onClick = { browser.add(privateTab = false); dismiss() }, enabled = browser.tabs.size < 12) {
                     Icon(Icons.Default.Add, null)
                     Text(if (browser.tabs.size >= 12) "Лимит вкладок — 12" else "Новая вкладка")
+                }
+            }
+            item {
+                TextButton(onClick = { browser.add(privateTab = true); dismiss() },
+                    enabled = PrivateSession.supported && browser.tabs.size < 12) {
+                    Icon(Icons.Default.Lock, null)
+                    Text(" Инкогнито")
                 }
             }
         }

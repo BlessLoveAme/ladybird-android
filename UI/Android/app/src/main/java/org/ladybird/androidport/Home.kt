@@ -12,7 +12,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,8 +24,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-internal fun Home() {
-    val night = isSystemInDarkTheme()
+internal fun Home(options: Options, privateTab: Boolean) {
+    val night = options.night()
     val sky = MaterialTheme.colorScheme.surface
     val clock = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val date = remember { DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")) }
@@ -35,29 +37,36 @@ internal fun Home() {
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val accent = MaterialTheme.colorScheme.primary
+        if (options.wallpaper == "Фото") options.bitmap("wall.jpg")?.let {
+            Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(sky.copy(alpha = .56f)))
+        }
+        if (options.wallpaper == "Сияние") Box(Modifier.fillMaxSize().background(
+            Brush.linearGradient(listOf(lerp(sky, accent, .5f), sky, lerp(sky, Color(0xFF9263D5), .48f)))))
         val short = maxHeight < 340.dp
         val showDate = maxHeight > 170.dp
         Column(Modifier.align(Alignment.Center).offset(y = if (short) (-12).dp else (-42).dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (!short) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.ic_port), null, Modifier.size(32.dp))
+                    Brand(options, privateTab)
                     Spacer(Modifier.width(8.dp))
-                    Text("Mira", fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
+                    Text(if (privateTab) "Инкогнито" else "Mira", fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
                 }
                 Spacer(Modifier.height(20.dp))
             }
-            Text(now.format(clock), fontSize = if (short) 40.sp else 68.sp,
+            if (options.clock) Text(now.format(clock), fontSize = if (short) 40.sp else 68.sp,
                 lineHeight = if (short) 50.sp else 80.sp, fontWeight = FontWeight.Light,
                 letterSpacing = (-2).sp, maxLines = 1)
-            if (showDate) Text(now.format(date).replaceFirstChar { it.titlecase() },
+            if (showDate && options.date) Text(now.format(date).replaceFirstChar { it.titlecase() },
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (short) .22f else .32f)) {
+        if (options.wallpaper == "Озеро") Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (short) .22f else .32f)) {
             val w = size.width
             val h = size.height
             val haze = if (night) Color(0xFF24494C) else Color(0xFFFFF2D9)
-            val water = if (night) Color(0xFF28575E) else Color(0xFF81BEB4)
+            val water = if (options.hue.isNotEmpty()) accent else if (night) Color(0xFF28575E) else Color(0xFF81BEB4)
             drawRect(Brush.verticalGradient(listOf(sky, haze, water), endY = h * 1.2f))
             drawCircle(if (night) Color(0xFFFFDA9B) else Color(0xFFFFBB73), minOf(w * .082f, h * .19f), Offset(w * .72f, h * .39f))
             fun ridge(start: Float, middle: Float, end: Float, floor: Float, color: Color) {

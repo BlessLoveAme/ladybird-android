@@ -1,14 +1,24 @@
 # Mira for Android
 
-An experimental browser for Android 11 and newer. This is the first usable Android preview in the Ladybird port project. The APK renders pages with **Android System WebView**. The native Ladybird renderer is still under development.
+An experimental browser for Android 11 and newer. The APK renders pages with **Android System WebView**. The native Ladybird renderer is still under development.
 
-**[Download the signed preview APK](https://github.com/BlessLoveAme/ladybird-android/releases/download/v0.1.0-preview/Mira-Android-0.1.0-preview.apk)** · [Releases](https://github.com/BlessLoveAme/ladybird-android/releases) · [Android tests](https://github.com/BlessLoveAme/ladybird-android/actions/workflows/android.yml)
+**[Download the signed preview APK](https://github.com/BlessLoveAme/ladybird-android/releases/download/v0.2.0-preview/Mira-Android-0.2.0-preview.apk)** · [Releases](https://github.com/BlessLoveAme/ladybird-android/releases) · [Android tests](https://github.com/BlessLoveAme/ladybird-android/actions/workflows/android.yml)
 
 ## Browsing
 
-Enter an HTTPS address or search with DuckDuckGo. The bottom bar contains back, forward, home, bookmark, and tab controls. Mira supports up to 12 open tabs. Bookmarks stay on the device. The interface is in Russian and follows the system color scheme.
+Enter an HTTPS address or search with DuckDuckGo, Google or Yandex. The bottom bar contains back, forward, home, bookmark, and tab controls. Mira supports up to 12 open tabs. Bookmarks stay on the device. The interface is in Russian.
 
-The preview blocks cleartext connections, mixed content, third-party cookies and access to local files from web pages. Sites that depend on third-party cookies may behave differently. Keep your Android System WebView provider up to date. There is no private browsing, download manager, file picker, or account sync in this version.
+The preview blocks cleartext connections, mixed content, third-party cookies and access to local files from web pages. Sites that depend on third-party cookies may behave differently. Keep your Android System WebView provider up to date. This preview does not support downloads, file uploads from websites or account sync.
+
+## Settings and appearance
+
+Tap the gear **Настройки** to choose a system, light or dark theme, a preset or six-digit RGB accent, a background and a new tab icon. Use the Android picker to import a picture. Mira keeps a resized copy in app storage. Resetting the appearance removes both imported pictures. You can also hide the clock or date, change the search provider and turn JavaScript off.
+
+## Incognito tabs
+
+Choose **Вкладка инкогнито** in Settings or open a private tab from the tab list. The lock identifies private tabs. They share one isolated WebView profile until the last private tab is closed. Use **Закрыть все инкогнито** to end the session. Mira omits private URLs from saved tabs and disables bookmarking in private tabs.
+
+Incognito requires a WebView provider with multiple profile support. On unsupported devices the action is disabled. Update Android System WebView and restart the app. This feature does not hide network activity from sites or your provider. WebView can write profile data to disk. Mira requests cleanup at session end and removes retired profiles on the next process start. A crash can leave data on disk until that restart.
 
 ## Foldable screens
 
@@ -20,7 +30,7 @@ The preview blocks cleartext connections, mixed content, third-party cookies and
 | Horizontal separating hinge | Page above the fold and navigation controls below |
 | Very small secondary pane | Larger side only |
 
-Jetpack WindowManager reports the hinge bounds. If no separating feature is reported, the layout follows the available window size. Resizing retains the running WebView. After activity recreation, Mira can restore tab URLs and the selected tab. Unsaved forms and history may be lost if Android kills the process.
+Jetpack WindowManager reports the hinge bounds. If no separating feature is reported, the layout follows the available window size. Resizing retains the running WebView. After activity recreation, Mira can restore regular tab URLs and the selected tab. Unsaved forms and history may be lost if Android kills the process.
 
 ## Build
 

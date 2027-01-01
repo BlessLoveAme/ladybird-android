@@ -69,8 +69,9 @@ internal fun Options.night() = when (theme) {
 
 @Composable
 internal fun Options.bitmap(name: String): ImageBitmap? {
-    val photo by produceState<ImageBitmap?>(null, name, revision) {
-        value = withContext(Dispatchers.IO) {
+    var photo by remember(name, revision) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(name, revision) {
+        photo = withContext(Dispatchers.IO) {
             val file = File(dir, name)
             if (file.isFile) BitmapFactory.decodeFile(file.path)?.asImageBitmap() else null
         }

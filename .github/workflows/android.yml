@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       signed:
-        description: Test the published 0.1.0 preview instead of rebuilding
+        description: Test the published 0.2.0 preview instead of rebuilding
         type: boolean
         default: false
 permissions:
@@ -39,9 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.1.0-preview --pattern '*.apk' --dir UI/Android
-          echo "e66ce87906937329ed16b60c18961a1884cbe0d907a3d9460ee4b6ca57bb057d  UI/Android/Mira-Android-0.1.0-preview.apk" | sha256sum -c -
-          echo "APK=Mira-Android-0.1.0-preview.apk" >> "$GITHUB_ENV"
+          gh release download v0.2.0-preview --pattern '*.apk' --dir UI/Android
+          echo "cec0b2ade4267b009d8b6053575fb423c57b4fb0a2e16b774004780f10463cf0  UI/Android/Mira-Android-0.2.0-preview.apk" | sha256sum -c -
+          echo "APK=Mira-Android-0.2.0-preview.apk" >> "$GITHUB_ENV"
       - name: Unit tests and APK
         if: ${{ !inputs.signed }}
         working-directory: UI/Android

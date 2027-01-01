@@ -21,6 +21,18 @@ capture() {
 }
 capture cover
 grep -q 'Mira' screenshots/cover.xml
+python3 - <<'PYTHON'
+import re, subprocess, xml.etree.ElementTree as ET
+gear = ET.parse('screenshots/cover.xml').find(".//*[@content-desc='Настройки']")
+x1, y1, x2, y2 = map(int, re.findall(r'[0-9]+', gear.get('bounds')))
+subprocess.run(['adb', 'shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2)], check=True)
+PYTHON
+sleep 2
+capture settings
+grep -q 'Вкладка инкогнито' screenshots/settings.xml
+grep -q 'Оформление' screenshots/settings.xml
+adb shell input keyevent 4
+sleep 1
 adb shell am start -W -n "$pkg/.MainActivity" -a android.intent.action.VIEW -d https://example.com/
 for i in {1..10}; do
     sleep 2

@@ -1,249 +1,298 @@
 package org.ladybird.androidport
 
+import android.content.Intent
 import android.os.Bundle
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.flow.map
 
-/** Material 3 browser chrome; page rendering remains unavailable until LibWeb is linked. */
 class MainActivity : ComponentActivity() {
+    private lateinit var browser: Browser
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Initialize native engine (LibCore EventLoop, LibWeb bindings)
-        val engineInitialized = runCatching { NativeBridge.nativeInit() }.getOrDefault(false)
-        val diagnostics = runCatching { NativeBridge.platformReport() }
-            .getOrElse { "Native diagnostics unavailable: ${it.message}" }
-        val initialAddress = savedInstanceState?.getString("address")
-            ?: getPreferences(MODE_PRIVATE).getString("address", "").orEmpty()
-        setContent { LadybirdMaterialTheme { BrowserHome(diagnostics, initialAddress, engineInitialized) { address ->
-            getPreferences(MODE_PRIVATE).edit().putString("address", address).apply()
-        } } }
-    }
-}
-
-private val md3LightScheme = lightColorScheme(
-    primary = Color(0xFF355CA8), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8E2FF), onPrimaryContainer = Color(0xFF001944),
-    secondaryContainer = Color(0xFFDCE2F9), onSecondaryContainer = Color(0xFF151C2B),
-    surface = Color(0xFFF8F9FF), surfaceContainerLow = Color(0xFFF1F3FA),
-    surfaceContainer = Color(0xFFECEEFA), onSurface = Color(0xFF191B22),
-    onSurfaceVariant = Color(0xFF444750), outline = Color(0xFF747783)
-)
-
-@Composable
-private fun LadybirdMaterialTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = md3LightScheme, content = content)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BrowserHome(diagnostics: String, initialAddress: String, engineLinked: Boolean, onSaveAddress: (String) -> Unit) {
-    var address by rememberSaveable { mutableStateOf(initialAddress) }
-    var currentUrl by rememberSaveable { mutableStateOf("") }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val pageScroll = rememberScrollState()
-    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
-
-    fun prepareNavigation() {
-        val entered = address.trim()
-        if (entered.isNotEmpty()) {
-            address = entered
-            currentUrl = if (entered.contains("://")) entered else "https://$entered"
-            onSaveAddress(currentUrl)
-            keyboard?.hide()
+        enableEdgeToEdge()
+        browser = Browser(this, savedInstanceState)
+        if (savedInstanceState == null && intent.action == Intent.ACTION_VIEW) {
+            intent.dataString?.takeIf(::isHttps)?.let(browser.tab::navigate)
+        }
+        val folds = WindowInfoTracker.getOrCreate(this).windowLayoutInfo(this).map { info ->
+            info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull {
+                it.isSeparating || it.occlusionType == FoldingFeature.OcclusionType.FULL
+            }
+        }
+        setContent {
+            val fold by folds.collectAsStateWithLifecycle(null)
+            val colors = if (isSystemInDarkTheme()) darkColorScheme(
+                primary = Color(0xFF8CDAC3), surface = Color(0xFF0D2026),
+                surfaceVariant = Color(0xFF1B353A), onSurface = Color(0xFFE4F6EF),
+                onSurfaceVariant = Color(0xFFB2CFCB), onPrimary = Color(0xFF103731)
+            ) else lightColorScheme(
+                primary = Color(0xFF196F65), surface = Color(0xFFF0F6F3),
+                surfaceVariant = Color(0xFFDFECE7), onSurface = Color(0xFF163C3E),
+                onSurfaceVariant = Color(0xFF476365)
+            )
+            MaterialTheme(colorScheme = colors) {
+                Surface(Modifier.fillMaxSize()) { BrowserScreen(browser, fold) }
+            }
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing.union(WindowInsets.ime),
-        topBar = {
-            TopAppBar(
-                title = { Text("Ladybird", fontWeight = FontWeight.SemiBold, fontSize = 22.sp) },
-                actions = {
-                    IconButton(onClick = { currentUrl = ""; address = "" }) { Text("HOME", fontSize = 11.sp) }
-                    IconButton(onClick = { showDiagnostics = !showDiagnostics }) { Text("INFO", fontSize = 11.sp) }
+    override fun onPause() {
+        browser.tab.view?.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        browser.tab.view?.onResume()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        browser.save(state)
+        super.onSaveInstanceState(state)
+    }
+
+    override fun onDestroy() {
+        browser.tabs.forEach { it.release() }
+        super.onDestroy()
+    }
+}
+
+private fun Modifier.pane(p: Pane) = absoluteOffset(p.x.dp, p.y.dp).size(p.width.dp, p.height.dp)
+
+@Composable
+internal fun BrowserScreen(browser: Browser, fold: FoldingFeature?) {
+    val tab = browser.tab
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val density = LocalDensity.current.density
+    val focus = LocalFocusManager.current
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
+        .onGloballyPositioned { origin = it.positionInWindow() }) {
+        val split = fold?.let {
+            val h = it.orientation == FoldingFeature.Orientation.HORIZONTAL
+            val r = it.bounds
+            Split(h, (if (h) r.top - origin.y else r.left - origin.x) / density,
+                (if (h) r.bottom - origin.y else r.right - origin.x) / density)
+        }
+        val plan = layout(maxWidth.value, maxHeight.value, split)
+        val modal = expanded && plan.library == null
+        BackHandler(modal || tab.url.isNotBlank() || browser.tabs.size > 1) {
+            focus.clearFocus()
+            when {
+                modal -> expanded = false
+                tab.url.isNotBlank() -> tab.previous()
+                else -> browser.close(browser.selected)
+            }
+        }
+        Column(Modifier.pane(plan.content)) {
+            Address(tab)
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when {
+                    tab.url.isEmpty() -> Home()
+                    tab.failed -> Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Не удалось открыть страницу")
+                        TextButton(onClick = { tab.navigate(tab.url) }) { Text("Повторить") }
+                    }
+                    else -> key(tab) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { context ->
+                                FrameLayout(context).apply {
+                                    val web = tab.renderer()
+                                    (web.parent as? android.view.ViewGroup)?.removeView(web)
+                                    addView(web, -1, -1)
+                                    web.onResume()
+                                }
+                            },
+                            onRelease = { frame ->
+                                if (tab.view?.parent === frame) tab.view?.onPause()
+                                frame.removeAllViews()
+                            },
+                            update = {}
+                        )
+                    }
+                }
+                if (tab.progress < 100 && !tab.failed) {
+                    LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (!plan.tabletop) Controls(browser, plan.library == null) {
+                focus.clearFocus()
+                expanded = true
+            }
+        }
+        val side = plan.library ?: if (modal) plan.content else null
+        if (side != null) {
+            Column(Modifier.pane(side).background(MaterialTheme.colorScheme.surface)) {
+                if (plan.tabletop) Controls(browser, false) {}
+                Library(browser, modal) {
+                    focus.clearFocus()
+                    expanded = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, run: () -> Unit) {
+    IconButton(onClick = run, enabled = enabled) { Icon(icon, contentDescription = label) }
+}
+
+@Composable
+private fun Address(tab: Tab) {
+    val focus = LocalFocusManager.current
+    var editing by remember(tab) { mutableStateOf(false) }
+    var value by remember(tab) { mutableStateOf("") }
+    var invalid by remember(tab) { mutableStateOf(false) }
+    fun submit() {
+        val target = destination(value)
+        invalid = target == null
+        if (target != null) {
+            focus.clearFocus()
+            tab.navigate(target)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+        .clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Search, null, Modifier.padding(start = 14.dp).size(19.dp))
+        BasicTextField(
+            value = if (editing) value else tab.url,
+            onValueChange = { value = it; invalid = false },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { submit() }),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp).heightIn(min = 48.dp)
+                .semantics { contentDescription = "Адрес или поиск" }
+                .onFocusChanged {
+                    if (it.isFocused && !editing) value = tab.url
+                    editing = it.isFocused
+                    invalid = false
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-            )
-        },
-        bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp, shadowElevation = 4.dp) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        IconButton(onClick = { }, enabled = false, modifier = Modifier.size(34.dp)) { Text("<") }
-                        IconButton(onClick = { }, enabled = false, modifier = Modifier.size(34.dp)) { Text(">") }
-                        OutlinedTextField(
-                            value = address,
-                            onValueChange = { address = it },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(28.dp),
-                            placeholder = { Text("Search or enter address") },
-                            leadingIcon = { Text(if (currentUrl.startsWith("https://")) "LOCK" else "WEB", fontSize = 10.sp) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { prepareNavigation() })
-                        )
-                        FilledIconButton(onClick = { prepareNavigation() }, modifier = Modifier.size(48.dp), shape = CircleShape) {
-                            Text("GO", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(30.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("BACK", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                        Text("RELOAD", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                        Text("HOME", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                        Text("TABS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                    }
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if ((if (editing) value else tab.url).isBlank())
+                        Text("Адрес или поиск", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    field()
                 }
             }
+        )
+        if (editing) {
+            if (value.isNotBlank()) Action(Icons.Default.Clear, "Очистить") { value = "" }
+            Action(Icons.AutoMirrored.Filled.ArrowForward, "Перейти") { submit() }
+        } else if (tab.progress < 100) Action(Icons.Default.Close, "Остановить") { tab.view?.stopLoading() }
+        else Action(Icons.Default.Refresh, "Обновить", tab.url.isNotBlank()) {
+            if (tab.failed) tab.navigate(tab.url) else tab.view?.reload()
         }
-    ) { innerPadding ->
-        if (showDiagnostics) {
-            // Diagnostics screen
-            Column(
-                modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScroll(pageScroll)
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Text(
-                    text = "Platform Diagnostics",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Native engine status", style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium)
-                        Text(diagnostics, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Card(
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Android port status", style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (engineLinked) "Ladybird engine initialized. WebContent rendering active."
-                            else "Engine not linked. Build with LADYBIRD_LINK_ENGINE=ON to enable LibWeb/LibJS.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text("Tap INFO again to return to browser.",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
+    }
+    if (invalid) Text("Введите HTTPS-адрес или поисковый запрос", color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
+private fun Controls(browser: Browser, compact: Boolean, open: () -> Unit) {
+    val tab = browser.tab
+    Row(Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+        Action(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tab.url.isNotBlank()) { tab.previous() }
+        Action(Icons.AutoMirrored.Filled.ArrowForward, "Вперёд", tab.forward) { tab.view?.goForward() }
+        Action(Icons.Default.Home, "Домой") { tab.home() }
+        IconButton(onClick = { browser.toggle(tab.url) }, enabled = tab.url.isNotBlank()) {
+            val saved = tab.url in browser.stars
+            Icon(Icons.Default.Star, if (saved) "Удалить из закладок" else "В закладки",
+                tint = if (saved) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = .45f))
+        }
+        if (compact) IconButton(onClick = open, modifier = Modifier.semantics { contentDescription = "Все вкладки" }) {
+            Text(browser.tabs.size.toString(), Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary,
+                RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+        }
+        Action(Icons.Default.Add, "Новая вкладка", browser.tabs.size < 12) { browser.add() }
+    }
+}
+
+@Composable
+private fun Library(browser: Browser, modal: Boolean, dismiss: () -> Unit) {
+    var saved by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { saved = false }, modifier = Modifier.weight(1f)) {
+            Text("Вкладки", color = if (!saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = { saved = true }, modifier = Modifier.weight(1f)) {
+            Text("Закладки", color = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (modal) Action(Icons.Default.Close, "Свернуть") { dismiss() }
+    }
+    LazyColumn(Modifier.padding(horizontal = 8.dp)) {
+        if (saved) {
+            if (browser.stars.isEmpty()) item { Text("Здесь появятся закладки", Modifier.padding(16.dp)) }
+            itemsIndexed(browser.stars) { _, url ->
+                Entry(url, false, { browser.tab.navigate(url); dismiss() }) { browser.toggle(url) }
             }
-        } else if (currentUrl.isNotEmpty()) {
-            // Browser view with WebContent rendering
-            LadybirdWebView(
-                url = currentUrl,
-                modifier = Modifier.fillMaxSize().padding(innerPadding)
-            )
         } else {
-            // Welcome screen
-            Column(
-                modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScroll(pageScroll)
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Text(
-                    text = "Welcome to Ladybird",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "A new browser engine, built for the open web.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Get started", style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Enter a web address in the bar above to start browsing. Try example.com or your favorite site.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        if (engineLinked) {
-                            Text("Engine: Linked and ready",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.SemiBold)
-                        } else {
-                            Text("Engine: Bootstrap mode (LibWeb not linked)",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
+            itemsIndexed(browser.tabs) { i, item ->
+                Entry(item.title.ifBlank { item.url.ifBlank { "Новая вкладка" } }, i == browser.selected,
+                    { browser.selected = i; dismiss() }) { browser.close(i) }
+            }
+            item {
+                TextButton(onClick = { browser.add(); dismiss() }, enabled = browser.tabs.size < 12) {
+                    Icon(Icons.Default.Add, null)
+                    Text(if (browser.tabs.size >= 12) "Лимит вкладок — 12" else "Новая вкладка")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Entry(label: String, active: Boolean, select: () -> Unit, close: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        .background(if (active) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).clickable(onClick = select).padding(14.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Action(Icons.Default.Close, "Убрать") { close() }
     }
 }

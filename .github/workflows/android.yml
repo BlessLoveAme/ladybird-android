@@ -1,0 +1,41 @@
+name: Android build and resize test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Configure the Android emulator
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          "$sdk/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "emulator" "$image"
+          echo no | "$sdk/avdmanager" create avd --force -n mira --device pixel_6 -k "$image"
+          "$ANDROID_HOME/emulator/emulator" -avd mira -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Unit tests and APK
+        working-directory: UI/Android
+        run: ./gradlew --no-daemon --max-workers=3 testDebugUnitTest assembleDebug assembleRelease
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: unsigned-apk
+          path: UI/Android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+      - name: Exercise WebView and resize the running app
+        working-directory: UI/Android
+        run: bash smoke.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: emulator-screenshots
+          path: UI/Android/screenshots
+          if-no-files-found: ignore

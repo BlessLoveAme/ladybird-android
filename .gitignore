@@ -6,3 +6,10 @@ UI/Android/local.properties
 *.so
 *.a
 Build/
+
+*.jks
+*.keystore
+*.p12
+*.pass
+UI/Android/.kotlin/
+UI/Android/build/

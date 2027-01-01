@@ -24,6 +24,10 @@ class BrowserTest {
         val keyboard = layout(400f, 320f, Split(true, 400f, 420f))
         assertEquals(320f, keyboard.content.height)
     }
+    @Test fun hingeAtWindowEdge() {
+        val edge = layout(380f, 780f, Split(false, -8f, 18f))
+        assertTrue(edge.content.x > 18f)
+    }
     @Test fun addressOrQuery() {
         assertEquals("https://example.org/page", destination(" http://example.org/page "))
         assertEquals("https://xn--e1afmkfd.xn--p1ai", destination("пример.рф"))

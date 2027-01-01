@@ -1,3 +1,5 @@
+> Historical notes for the unfinished native experiment. For the current APK, see the project README.
+
 # Android port status
 
 Baseline: Ladybird commit `60393bb3cc9556febee314fa84a0c86b714e3368`.

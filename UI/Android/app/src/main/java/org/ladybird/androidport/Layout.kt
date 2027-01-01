@@ -11,7 +11,7 @@ internal fun layout(width: Float, height: Float, split: Split?): Layout {
         val size = if (split.horizontal) height else width
         val before = (split.start - 6).coerceIn(0f, size)
         val after = (split.end + 6).coerceIn(0f, size)
-        if (before > 0 && after < size) {
+        if (split.start < size && split.end > 0) {
             if (split.horizontal) {
                 val top = full.copy(height = before)
                 val bottom = full.copy(y = after, height = height - after)

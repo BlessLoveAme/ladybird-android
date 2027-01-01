@@ -36,6 +36,7 @@ internal fun Home() {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val short = maxHeight < 340.dp
+        val showDate = maxHeight > 170.dp
         Column(Modifier.align(Alignment.Center).offset(y = if (short) (-12).dp else (-42).dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (!short) {
@@ -49,7 +50,7 @@ internal fun Home() {
             Text(now.format(clock), fontSize = if (short) 40.sp else 68.sp,
                 lineHeight = if (short) 50.sp else 80.sp, fontWeight = FontWeight.Light,
                 letterSpacing = (-2).sp, maxLines = 1)
-            if (maxHeight > 170.dp) Text(now.format(date).replaceFirstChar { it.titlecase() },
+            if (showDate) Text(now.format(date).replaceFirstChar { it.titlecase() },
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (short) .22f else .32f)) {

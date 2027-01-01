@@ -1,109 +1,38 @@
-# Ladybird Android Port
+# Mira for Android
 
-Experimental Android port of the [Ladybird browser](https://github.com/LadybirdBrowser/ladybird) engine — LibWeb/LibJS running on Android with Material 3 UI.
+An experimental browser for Android 11 and newer. This is the first usable Android preview in the Ladybird port project. The APK renders pages with **Android System WebView**. The native Ladybird renderer is still under development.
 
-> **Status:** Browser architecture complete. vcpkg dependency manifest building (ANGLE, ffmpeg, ICU). LibWeb/LibJS will be linked once manifest finishes.
+**[Download the signed preview APK](https://github.com/BlessLoveAme/ladybird-android/releases/download/v0.1.0-preview/Mira-Android-0.1.0-preview.apk)** · [Releases](https://github.com/BlessLoveAme/ladybird-android/releases) · [Android tests](https://github.com/BlessLoveAme/ladybird-android/actions/workflows/android.yml)
 
-## What's here
+## Browsing
 
-This repository contains the Android-specific port files only. It is meant to be applied on top of the upstream Ladybird source tree (commit `60393bb3`).
+Enter an HTTPS address or search with DuckDuckGo. The bottom bar contains back, forward, home, bookmark, and tab controls. Mira supports up to 12 open tabs. Bookmarks stay on the device. The interface is in Russian and follows the system color scheme.
 
-### `UI/Android/` — Android app
-- Material 3 Compose browser UI (address bar, SurfaceView, navigation)
-- JNI bridge: `NativeBridge.kt` ↔ `LadybirdEngine.cpp`
-- `AndroidViewImplementation` — ANativeWindow management
-- `WebContentProcess` — dedicated pthread with Unix pipe IPC
-- `LibWebAndroid` — integration layer for LibWeb::Page / JS::VM
-- `AndroidPlatform` — font/image/timer adapter
-- `WebContentService` — Android Service for renderer isolation
+The preview blocks cleartext connections, mixed content, third-party cookies and access to local files from web pages. Sites that depend on third-party cookies may behave differently. Keep your Android System WebView provider up to date. There is no private browsing, download manager, file picker, or account sync in this version.
 
-### `patches/` — Git patches
-14 patches to apply on upstream Ladybird `60393bb3`:
-- NDK bringup, APK build
-- LibCore Android notifier fix
-- CMake linker fix for Android NDK
-- vcpkg Android triplets (arm64, x64, API 30)
-- Full engine integration (JNI, ViewImplementation, WebContent IPC)
+## Foldable screens
 
-### `Meta/CMake/` — Patched CMake files
-- `use_linker.cmake` — Android NDK linker fallback
-- `check_for_dependencies.cmake` — skip PkgConfig on Android
-- `environment.cmake` — overlay triplets for Android
-- `vcpkg/android-triplets/` — arm64-android and x64-android static triplets
+| Window or posture | Layout |
+| --- | --- |
+| Cover screen and narrow windows | One page with a tab switcher |
+| Wide unfolded display | Page with a persistent tab and bookmark sidebar |
+| Vertical separating hinge | Library on the left and page on the right, with space around the hinge |
+| Horizontal separating hinge | Page above the fold and navigation controls below |
+| Very small secondary pane | Larger side only |
 
-### `Libraries/LibCore/` — Patched upstream file
-- `EventLoopImplementationUnix.cpp` — Android notifier readiness fix
+Jetpack WindowManager reports the hinge bounds. If no separating feature is reported, the layout follows the available window size. Resizing retains the running WebView. After activity recreation, Mira can restore tab URLs and the selected tab. Unsaved forms and history may be lost if Android kills the process.
 
-## Applying to upstream Ladybird
+## Build
 
-```bash
-# Clone upstream at base commit
-git clone https://github.com/LadybirdBrowser/ladybird.git
-cd ladybird
-git checkout 60393bb3
+Use JDK 17, Android SDK platform 35 and build tools 35.0.0. The repository includes the Gradle wrapper.
 
-# Apply all patches
-git am patches/0001-*.patch
-git am patches/0002-*.patch
-# ... through 0014
-
-# Or apply all at once
-git am patches/*.patch
-```
-
-## Building
-
-### Requirements
-- JDK 17 (Temurin), Android SDK 23.0, NDK 28.0.13004108, CMake 3.31.5
-- Windows 10/11 + Visual Studio Build Tools 2022 (for vcpkg host tools)
-- vcpkg at `Build/vcpkg` baseline `8f363bdc`
-
-### Bootstrap APK (no LibWeb yet)
-```powershell
+```sh
 cd UI/Android
-$env:JAVA_HOME = '<jdk17 path>'
-$env:ANDROID_HOME = '<sdk path>'
-.\gradlew.bat assembleDebug
-# Output: app/build/outputs/apk/debug/app-debug.apk (~25 MB)
+./gradlew testDebugUnitTest assembleDebug assembleRelease
 ```
 
-### Full engine APK (after vcpkg manifest)
-```powershell
-# 1. Configure root CMake
-.\configure-android-engine.ps1
+Debug APKs are under app/build/outputs/apk/debug. The release build is unsigned until you sign it with your own key. The published preview uses the package name `org.ladybird.androidport`. Android requires the same signing key to upgrade an existing installation, including previous development builds.
 
-# 2. Build Ladybird libs
-cmake --build Build\android-engine-arm64 --target AK LibCore LibWeb LibJS
+## Native port
 
-# 3. Enable engine in Gradle (set LADYBIRD_LINK_ENGINE=ON)
-# Edit UI/Android/app/build.gradle.kts
-
-# 4. Build APK
-cd UI/Android && .\gradlew.bat assembleDebug
-```
-
-## Architecture
-
-```
-MainActivity (Kotlin/Compose)
-  └─ LadybirdWebView  ← Compose AndroidView wrapper
-      └─ SurfaceView
-          └─ NativeBridge JNI
-              └─ AndroidViewImplementation (C++)
-                  ├─ ANativeWindow (compositor — clears to white now, Skia/ANGLE next)
-                  └─ WebContentProcess (pthread)
-                      ├─ Unix pipe IPC (LoadURL / Resize / MouseEvent / Paint)
-                      ├─ LibWebAndroid → LibWeb::Page + JS::VM (stubs → real after vcpkg)
-                      └─ AndroidPlatform → fonts, images, timers
-  + WebContentService (Android :webcontent process, Binder IPC TODO)
-```
-
-## Browser milestone criteria (from PORTING.md)
-1. LibWeb and LibJS actually link into Android helper libraries — **in progress (vcpkg)**
-2. A local HTML test page renders through LibWebView and an Android surface — **next**
-3. Touch, keyboard, back navigation and Activity pause/resume work — **UI stubs ready**
-4. HTTPS navigation with certificate validation — **curl+openssl in vcpkg manifest**
-5. Process failure reported without killing UI — **WebContentService isolates renderer**
-
-## License
-BSD-2-Clause — same as upstream Ladybird.
+The [original port notes](NATIVE-PORT.md), C++ sources, patches and experimental JNI frontend are preserved. The native prototypes live in app/src/nativePrototype and app/src/nativePrototypeTest, outside the preview build. Linking LibWeb and LibJS, implementing page loading and painting, and integrating renderer isolation are outstanding work. This is an independent project, unaffiliated with the Ladybird Browser Initiative.

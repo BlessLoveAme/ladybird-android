@@ -9,7 +9,7 @@ for i in {1..90}; do
     sleep 2
 done
 adb shell input keyevent 82
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r "${APK:-app/build/outputs/apk/debug/app-debug.apk}"
 adb shell wm density 360
 adb shell wm size 900x1960
 adb shell am start -W -n "$pkg/.MainActivity"

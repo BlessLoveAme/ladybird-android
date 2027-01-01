@@ -1,6 +1,11 @@
 name: Android build and resize test
 on:
   workflow_dispatch:
+    inputs:
+      signed:
+        description: Test the published 0.1.0 preview instead of rebuilding
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -22,10 +27,20 @@ jobs:
           "$sdk/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "emulator" "$image"
           echo no | "$sdk/avdmanager" create avd --force -n mira --device pixel_6 -k "$image"
           "$ANDROID_HOME/emulator/emulator" -avd mira -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Fetch signed preview
+        if: inputs.signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.1.0-preview --pattern '*.apk' --dir UI/Android
+          echo "e66ce87906937329ed16b60c18961a1884cbe0d907a3d9460ee4b6ca57bb057d  UI/Android/Mira-Android-0.1.0-preview.apk" | sha256sum -c -
+          echo "APK=Mira-Android-0.1.0-preview.apk" >> "$GITHUB_ENV"
       - name: Unit tests and APK
+        if: ${{ !inputs.signed }}
         working-directory: UI/Android
         run: ./gradlew --no-daemon --max-workers=3 testDebugUnitTest assembleDebug assembleRelease
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !inputs.signed }}
         with:
           name: unsigned-apk
           path: UI/Android/app/build/outputs/apk/release/app-release-unsigned.apk

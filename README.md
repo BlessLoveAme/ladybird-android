@@ -4,6 +4,12 @@ An experimental browser for Android 11 and newer. The APK renders pages with **A
 
 **[Download the signed preview APK](https://github.com/BlessLoveAme/ladybird-android/releases/download/v0.2.0-preview/Mira-Android-0.2.0-preview.apk)** · [Releases](https://github.com/BlessLoveAme/ladybird-android/releases) · [Android tests](https://github.com/BlessLoveAme/ladybird-android/actions/workflows/android.yml)
 
+<p>
+  <img src="docs/cover.png" width="26%" alt="Mira new tab on a narrow cover display">
+  <img src="docs/settings.png" width="26%" alt="Settings with the incognito button, accent palette and picture controls">
+  <img src="docs/unfolded.png" width="45%" alt="Page and tab list on an unfolded display">
+</p>
+
 ## Browsing
 
 Enter an HTTPS address or search with DuckDuckGo, Google or Yandex. The bottom bar contains back, forward, home, bookmark, and tab controls. Mira supports up to 12 open tabs. Bookmarks stay on the device. The interface is in Russian.
@@ -31,6 +37,8 @@ Incognito requires a WebView provider with multiple profile support. On unsuppor
 | Very small secondary pane | Larger side only |
 
 Jetpack WindowManager reports the hinge bounds. If no separating feature is reported, the layout follows the available window size. Resizing retains the running WebView. After activity recreation, Mira can restore regular tab URLs and the selected tab. Unsaved forms and history may be lost if Android kills the process.
+
+The screenshots above come from the [signed APK test on an Android 15 emulator](https://github.com/BlessLoveAme/ladybird-android/actions/runs/53184001215). It opened Settings, loaded a web page and switched between narrow and wide windows in the same process. [Separate tests](https://github.com/BlessLoveAme/ladybird-android/actions/runs/53176748398) exercise hinge layout decisions, cookie isolation and session restoration. Physical foldable devices still need testing.
 
 ## Build
 

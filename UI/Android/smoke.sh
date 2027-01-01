@@ -2,8 +2,8 @@
 set -euo pipefail
 pkg=org.ladybird.androidport
 mkdir -p screenshots
-trap 'tail -20 "$RUNNER_TEMP/emulator.log"; adb logcat -b crash -d | tail -50' ERR
-timeout 120 adb wait-for-device
+trap 'tail -20 "$RUNNER_TEMP/emulator.log"; timeout 6 adb logcat -b crash -d | tail -50' ERR
+timeout 20 adb wait-for-device
 for i in {1..90}; do
     if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
     sleep 2

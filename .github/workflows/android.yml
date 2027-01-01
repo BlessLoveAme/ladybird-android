@@ -25,7 +25,15 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-35;google_apis;x86_64"
           "$sdk/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$sdk/avdmanager" create avd --force -n mira --device pixel_6 -k "$image"
+          # SDK tools may place the AVD under XDG_CONFIG_HOME instead of ~/.android.
+          ini=$(find "$RUNNER_TEMP" "$HOME" -type f -name mira.ini -print -quit)
+          test -n "$ini"
+          export ANDROID_AVD_HOME=$(dirname "$ini")
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx mira
       - name: Fetch signed preview
         if: inputs.signed
         env:
